@@ -13,6 +13,10 @@ use bt_hci::cmd::controller_baseband::{
     SetEventMaskPage2,
 };
 use bt_hci::cmd::info::ReadBdAddr;
+#[cfg(feature = "subrating")]
+use bt_hci::cmd::le::LeSetHostFeature;
+#[cfg(feature = "shorter-connection-intervals")]
+use bt_hci::cmd::le::LeSetHostFeatureV2;
 #[cfg(feature = "security")]
 use bt_hci::cmd::le::{
     LeAddDeviceToResolvingList, LeClearResolvingList, LeRand, LeRemoveDeviceFromResolvingList,
@@ -35,7 +39,7 @@ use bt_hci::event::le::LeExtendedAdvertisingReport;
 use bt_hci::event::le::{
     LeAdvertisingSetTerminated, LeConnectionComplete, LeConnectionRateChange, LeConnectionUpdateComplete,
     LeDataLengthChange, LeEnhancedConnectionComplete, LeEventKind, LeEventPacket, LeFrameSpaceUpdateComplete,
-    LePhyUpdateComplete, LeRemoteConnectionParameterRequest,
+    LePhyUpdateComplete, LeRemoteConnectionParameterRequest, LeSubrateChange,
 };
 #[cfg(feature = "iso")]
 use bt_hci::event::le::{LeCisEstablished, LeCisRequest};
@@ -44,6 +48,12 @@ use bt_hci::event::{DisconnectionComplete, EventKind, NumberOfCompletedPackets, 
 use bt_hci::param::BdAddr;
 #[cfg(feature = "scan")]
 use bt_hci::param::FilterDuplicates;
+#[cfg(any(feature = "subrating", feature = "shorter-connection-intervals"))]
+use bt_hci::param::FlagOp;
+#[cfg(feature = "subrating")]
+use bt_hci::param::LeHostFeature;
+#[cfg(feature = "shorter-connection-intervals")]
+use bt_hci::param::LeHostFeatureV2;
 use bt_hci::param::{
     AddrKind, AdvHandle, AdvSet, ConnHandle, DisconnectReason, EventMask, EventMaskPage2, LeConnRole, LeEventMask,
     Status,
@@ -1272,6 +1282,8 @@ impl<'d, C: Controller, P: PacketPool> Runner<'d, C, P> {
             + for<'t> ControllerCmdSync<HostNumberOfCompletedPackets<'t>>
             + ControllerCmdSync<LeReadBufferSize>
             + ControllerCmdSync<ReadBdAddr>
+            + crate::HostFeatureCmd
+            + crate::HostFeatureV2Cmd
             + crate::SecurityCmds,
         C::Error: crate::fmt::Format,
     {
@@ -1300,6 +1312,8 @@ impl<'d, C: Controller, P: PacketPool> Runner<'d, C, P> {
             + ControllerCmdSync<LeCreateConnCancel>
             + ControllerCmdSync<LeReadBufferSize>
             + ControllerCmdSync<ReadBdAddr>
+            + crate::HostFeatureCmd
+            + crate::HostFeatureV2Cmd
             + crate::SecurityCmds,
         C::Error: crate::fmt::Format,
     {
@@ -1398,6 +1412,7 @@ impl<'d, C: Controller, P: PacketPool> RxRunner<'d, C, P> {
                                             supervision_timeout: Duration::from_micros(
                                                 e.supervision_timeout.as_micros(),
                                             ),
+                                            ..ConnParams::new()
                                         },
                                         #[cfg(feature = "security")]
                                         ResolvablePrivateAddrs::none(),
@@ -1424,6 +1439,7 @@ impl<'d, C: Controller, P: PacketPool> RxRunner<'d, C, P> {
                                             supervision_timeout: Duration::from_micros(
                                                 e.supervision_timeout.as_micros(),
                                             ),
+                                            ..ConnParams::new()
                                         },
                                         #[cfg(feature = "security")]
                                         ResolvablePrivateAddrs {
@@ -1512,6 +1528,24 @@ impl<'d, C: Controller, P: PacketPool> RxRunner<'d, C, P> {
                                             max_rx_time: event.max_rx_time,
                                         },
                                     );
+                                }
+                                LeEventKind::LeSubrateChange => {
+                                    let event = unwrap!(LeSubrateChange::from_hci_bytes_complete(event.data));
+                                    if let Err(e) = event.status.to_result() {
+                                        warn!("[host] error in subrate change for {:?}: {:?}", event.handle, e);
+                                    } else {
+                                        let _ = host.state.connections.post_handle_event(
+                                            event.handle,
+                                            ConnectionEvent::ConnectionSubrateChanged {
+                                                subrate_factor: event.subrate_factor,
+                                                peripheral_latency: event.peripheral_latency,
+                                                continuation_number: event.continuation_number,
+                                                supervision_timeout: Duration::from_micros(
+                                                    event.supervision_timeout.as_micros(),
+                                                ),
+                                            },
+                                        );
+                                    }
                                 }
                                 LeEventKind::LeFrameSpaceUpdateComplete => {
                                     let event =
@@ -1688,6 +1722,8 @@ impl<'d, C: Controller, P: PacketPool> ControlRunner<'d, C, P> {
             + for<'t> ControllerCmdSync<HostNumberOfCompletedPackets<'t>>
             + ControllerCmdSync<LeReadBufferSize>
             + ControllerCmdSync<ReadBdAddr>
+            + crate::HostFeatureCmd
+            + crate::HostFeatureV2Cmd
             + crate::SecurityCmds,
         C::Error: crate::fmt::Format,
     {
@@ -1763,6 +1799,12 @@ impl<'d, C: Controller, P: PacketPool> ControlRunner<'d, C, P> {
         #[cfg(feature = "connection-params-update")]
         let mask = mask.enable_le_remote_conn_parameter_request(true);
 
+        #[cfg(feature = "subrating")]
+        let mask = mask.enable_le_subrate_change(true);
+
+        #[cfg(feature = "shorter-connection-intervals")]
+        let mask = mask.enable_le_connection_rate_change(true);
+
         LeSetEventMask::new(mask).exec(host.controller).await?;
 
         info!(
@@ -1794,6 +1836,27 @@ impl<'d, C: Controller, P: PacketPool> ControlRunner<'d, C, P> {
                 warn!("[host] error configuring host buffers (continuing)");
             }
         }
+
+        #[cfg(feature = "subrating")]
+        LeSetHostFeature::new(LeHostFeature::ConnSubrating, FlagOp::Set)
+            .exec(host.controller)
+            .await
+            .map_err(|e| {
+                error!("[host] error setting subrating host feature: {:?}", e);
+                e
+            })?;
+
+        #[cfg(feature = "shorter-connection-intervals")]
+        LeSetHostFeatureV2::new(LeHostFeatureV2::ShorterConnectionIntervals, FlagOp::Set)
+            .exec(host.controller)
+            .await
+            .map_err(|e| {
+                error!(
+                    "[host] error setting shorter connection intervals host feature: {:?}",
+                    e
+                );
+                e
+            })?;
 
         /*
                 #[cfg(feature = "controller-host-flow-control")]

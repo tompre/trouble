@@ -23,7 +23,7 @@ targets = ["thumbv7em-none-eabi"]
 
 [dependencies]
 aes = { version = "0.8.2", optional = true }
-bt-hci = { version = "0.10", features = ["uuid"] }
+bt-hci = { git = "https://github.com/tompre/bt-hci", rev = "ef3a3ee36221a1e669f5e301e49b4a08213f22bc", features = ["uuid"] }
 cmac = { version = "0.7.2", optional = true }
 embedded-io = { version = "0.7" }
 embassy-sync = "0.8"
@@ -88,6 +88,15 @@ controller-host-flow-control = []
 connection-metrics = []
 # Enable additional channel metrics
 channel-metrics = []
+# Enable setting host features
+host-features = []
+# Enable setting host features v2
+host-features-v2 = [ "host-features" ]
+# Enable connection subrating
+subrating = [ "host-features" ]
+# Enable shorter connection intervals
+shorter-connection-intervals = [ "host-features-v2" ]
+# Enable connection security
 security = [ "dep:p256", "dep:aes", "dep:cmac", "dep:rand_core", "dep:rand_chacha", "dep:rand" ]
 # Use the assembly-optimized P-256 implementation for LESC pairing (ARM Cortex-M4 targets only).
 security-p256-cortex-m4 = [ "security", "dep:p256-cortex-m4" ]

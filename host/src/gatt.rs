@@ -76,6 +76,17 @@ pub enum GattConnectionEvent<'stack, 'server, P: PacketPool> {
         /// Max RX time.
         max_rx_time: u16,
     },
+    /// Connection subrate has been changed.
+    ConnectionSubrateChanged {
+        /// Subrate factor.
+        subrate_factor: u16,
+        /// Peripheral latency.
+        peripheral_latency: u16,
+        /// Continuation number.
+        continuation_number: u16,
+        /// Supervision timeout.
+        supervision_timeout: Duration,
+    },
     /// The frame space was updated for this connection.
     FrameSpaceUpdated {
         /// The negotiated frame space value.
@@ -222,6 +233,17 @@ impl<'stack, 'server, P: PacketPool> GattConnection<'stack, 'server, P> {
                     max_tx_time,
                     max_rx_octets,
                     max_rx_time,
+                },
+                ConnectionEvent::ConnectionSubrateChanged {
+                    subrate_factor,
+                    peripheral_latency,
+                    continuation_number,
+                    supervision_timeout,
+                } => GattConnectionEvent::ConnectionSubrateChanged {
+                    subrate_factor,
+                    peripheral_latency,
+                    continuation_number,
+                    supervision_timeout,
                 },
                 ConnectionEvent::FrameSpaceUpdated {
                     frame_space,

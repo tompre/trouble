@@ -2,7 +2,7 @@
 
 use bt_hci::cmd::le::{
     LeConnUpdate, LeConnectionRateRequest, LeFrameSpaceUpdate, LeReadLocalSupportedFeatures, LeReadPhy,
-    LeSetDataLength, LeSetPhy,
+    LeSetDataLength, LeSetPhy, LeSubrateRequest,
 };
 use bt_hci::cmd::status::ReadRssi;
 use bt_hci::controller::{ControllerCmdAsync, ControllerCmdSync};
@@ -153,13 +153,33 @@ impl RequestedConnParams {
 }
 
 /// Current parameters for a connection.
-#[derive(Default, Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct ConnParams {
     /// Connection interval.
     pub conn_interval: Duration,
+    /// Subrate factor.
+    pub subrate_factor: u16,
     /// Peripheral latency.
     pub peripheral_latency: u16,
+    /// Number of continuation events allowed for subrate processing.
+    pub continuation_number: u16,
+    /// Supervision timeout.
+    pub supervision_timeout: Duration,
+}
+
+/// Subrate parameters.
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct ConnSubrateParams {
+    /// Minimum subrate factor.
+    pub subrate_min: u16,
+    /// Maximum subrate factor.
+    pub subrate_max: u16,
+    /// Maximum peripheral latency.
+    pub max_latency: u16,
+    /// Number of continuation events allowed for subrate processing.
+    pub continuation_number: u16,
     /// Supervision timeout.
     pub supervision_timeout: Duration,
 }
@@ -234,6 +254,17 @@ pub enum ConnectionEvent {
         phys: PhyMask,
         /// Spacing types affected.
         spacing_types: SpacingTypes,
+    },
+    /// Connection subrate has been changed.
+    ConnectionSubrateChanged {
+        /// Subrate factor.
+        subrate_factor: u16,
+        /// Peripheral latency.
+        peripheral_latency: u16,
+        /// Continuation number.
+        continuation_number: u16,
+        /// Supervision timeout.
+        supervision_timeout: Duration,
     },
     /// Connection rate has been changed.
     ConnectionRateChanged {
@@ -491,7 +522,15 @@ impl ConnParams {
             conn_interval: Duration::from_ticks(0),
             peripheral_latency: 0,
             supervision_timeout: Duration::from_ticks(0),
+            subrate_factor: 1,
+            continuation_number: 0,
         }
+    }
+}
+
+impl Default for ConnParams {
+    fn default() -> Self {
+        Self::new()
     }
 }
 
@@ -937,6 +976,37 @@ impl<'stack, P: PacketPool> Connection<'stack, P> {
                 frame_space_max_dur,
                 phys,
                 spacing_types,
+            ))
+            .await
+        {
+            Ok(_) => Ok(()),
+            Err(BleHostError::BleHost(crate::Error::Hci(bt_hci::param::Error::UNKNOWN_CONN_IDENTIFIER))) => {
+                Err(crate::Error::Disconnected.into())
+            }
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Request a change in connection subrate for this connection.
+    pub async fn request_connection_subrate<T>(
+        &self,
+        stack: &Stack<'_, T, P>,
+        subrate_params: &ConnSubrateParams,
+    ) -> Result<(), BleHostError<T::Error>>
+    where
+        T: ControllerCmdAsync<LeSubrateRequest>,
+    {
+        let handle = self.handle();
+        let supervision_timeout = bt_hci_duration(subrate_params.supervision_timeout);
+        match stack
+            .host()
+            .async_command(LeSubrateRequest::new(
+                handle,
+                subrate_params.subrate_min,
+                subrate_params.subrate_max,
+                subrate_params.max_latency,
+                subrate_params.continuation_number,
+                supervision_timeout,
             ))
             .await
         {

@@ -462,6 +462,40 @@ use bt_hci::cmd::le::*;
 use bt_hci::cmd::link_control::*;
 use bt_hci::controller::{ControllerCmdAsync, ControllerCmdSync};
 
+/// Trait for set host feature support.
+///
+/// When the `host-features` feature is enabled, this requires the
+/// controller to support the set host feature hci command.
+#[cfg(feature = "host-features")]
+pub trait HostFeatureCmd: bt_hci::controller::Controller + ControllerCmdSync<LeSetHostFeature> {}
+
+#[cfg(feature = "host-features")]
+impl<C: bt_hci::controller::Controller + ControllerCmdSync<LeSetHostFeature>> HostFeatureCmd for C {}
+
+/// Auto-implemented when host-features is disabled.
+#[cfg(not(feature = "host-features"))]
+pub trait HostFeatureCmd: bt_hci::controller::Controller {}
+
+#[cfg(not(feature = "host-features"))]
+impl<C: bt_hci::controller::Controller> HostFeatureCmd for C {}
+
+/// Trait for set host feature support v2.
+///
+/// When the `host-features-v2` feature is enabled, this requires the
+/// controller to support the set host feature v2 hci command.
+#[cfg(feature = "host-features-v2")]
+pub trait HostFeatureV2Cmd: bt_hci::controller::Controller + ControllerCmdSync<LeSetHostFeatureV2> {}
+
+#[cfg(feature = "host-features-v2")]
+impl<C: bt_hci::controller::Controller + ControllerCmdSync<LeSetHostFeatureV2>> HostFeatureV2Cmd for C {}
+
+/// Auto-implemented when host-features-v2 is disabled.
+#[cfg(not(feature = "host-features-v2"))]
+pub trait HostFeatureV2Cmd: bt_hci::controller::Controller {}
+
+#[cfg(not(feature = "host-features-v2"))]
+impl<C: bt_hci::controller::Controller> HostFeatureV2Cmd for C {}
+
 /// Trait for security-related controller commands.
 ///
 /// When the `security` feature is enabled, this requires the controller to support
@@ -538,6 +572,8 @@ pub trait Controller:
     + for<'t> ControllerCmdSync<LeSetAdvEnable>
     + for<'t> ControllerCmdSync<LeSetScanResponseData>
     + ControllerCmdSync<ReadBdAddr>
+    + HostFeatureCmd
+    + HostFeatureV2Cmd
     + SecurityCmds
 {
 }
@@ -572,6 +608,8 @@ impl<
             + for<'t> ControllerCmdSync<LeSetAdvEnable>
             + for<'t> ControllerCmdSync<LeSetScanResponseData>
             + ControllerCmdSync<ReadBdAddr>
+            + HostFeatureCmd
+            + HostFeatureV2Cmd
             + SecurityCmds,
     > Controller for C
 {
