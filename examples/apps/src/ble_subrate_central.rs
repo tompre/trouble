@@ -13,7 +13,8 @@ where
         + ControllerCmdSync<LeReadLocalSupportedFeatures>
         + bt_hci::controller::ControllerCmdSync<bt_hci::cmd::le::LeConnectionRateRequest>
         + bt_hci::controller::ControllerCmdAsync<bt_hci::cmd::le::LeSubrateRequest>
-        + bt_hci::controller::ControllerCmdAsync<bt_hci::cmd::le::LeSetPhy>,
+        + bt_hci::controller::ControllerCmdAsync<bt_hci::cmd::le::LeSetPhy>
+        + bt_hci::controller::ControllerCmdSync<bt_hci::cmd::le::LeSetDefaultRateParameters>,
 {
     let address: Address = Address::random([0xff, 0x8f, 0x1b, 0x05, 0xe4, 0xff]);
     info!("Central address = {:?}", address);
@@ -35,6 +36,26 @@ where
     };
 
     let _ = join(runner.run(), async {
+        info!("[Central] Setting default connection rate parameters...");
+        let default_rate_params = ConnectRateParams {
+            min_connection_interval: Duration::from_micros(2500),
+            max_connection_interval: Duration::from_micros(10000),
+            subrate_min: 1,
+            subrate_max: 2,
+            max_latency: 0,
+            continuation_number: 0,
+            supervision_timeout: Duration::from_millis(1000),
+            min_ce_length: Duration::from_micros(0),
+            max_ce_length: Duration::from_micros(0),
+        };
+        match central
+            .set_default_connection_rate_parameters(&default_rate_params)
+            .await
+        {
+            Ok(_) => info!("[Central] Default connection rate parameters set."),
+            Err(e) => error!("[Central] Failed to set default connection rate parameters: {:?}", e),
+        }
+
         info!("[Central] Scanning for peripheral...");
         let conn = central.connect(&config).await.unwrap();
         info!("[Central] Connected! Switching to 2M PHY for shorter connection intervals...");

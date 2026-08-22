@@ -90,6 +90,72 @@ where
             other => warn!("[Peripheral] Expected ConnectionSubrateChanged, got {:?}", other),
         }
 
+        info!("[Peripheral] Waiting 5s for central to request rate first...");
+        Timer::after(Duration::from_secs(5)).await;
+
+        // 2. Request a different connection interval (5ms) to show an actual change
+        info!("[Peripheral] Requesting connection rate change to 5ms...");
+        let rate_params = ConnectRateParams {
+            min_connection_interval: Duration::from_micros(2500),
+            max_connection_interval: Duration::from_micros(2500),
+            subrate_min: 4,
+            subrate_max: 4,
+            max_latency: 0,
+            continuation_number: 0,
+            supervision_timeout: Duration::from_millis(1000),
+            min_ce_length: Duration::from_micros(0),
+            max_ce_length: Duration::from_micros(0),
+        };
+        match conn.request_connection_rate(&stack, &rate_params).await {
+            Ok(_) => info!("[Peripheral] Connection rate change request sent, waiting for confirmation..."),
+            Err(e) => error!("[Peripheral] Connection rate change request failed: {:?}", e),
+        }
+        match conn.next().await {
+            ConnectionEvent::ConnectionRateChanged {
+                conn_interval,
+                subrate_factor,
+                peripheral_latency,
+                continuation_number,
+                supervision_timeout,
+            } => {
+                info!(
+                    "[Peripheral] Rate changed: interval={:?}, subrate={}, latency={}, cont={}, timeout={:?}",
+                    conn_interval, subrate_factor, peripheral_latency, continuation_number, supervision_timeout
+                );
+            }
+            other => warn!("[Peripheral] Expected ConnectionRateChanged, got {:?}", other),
+        }
+
+        Timer::after(Duration::from_secs(2)).await;
+
+        // 3. Request subrate factor of 2
+        info!("[Peripheral] Requesting connection subrate change (factor=2)...");
+        let subrate_params = ConnSubrateParams {
+            subrate_min: 2,
+            subrate_max: 2,
+            max_latency: 0,
+            continuation_number: 0,
+            supervision_timeout: Duration::from_millis(1000),
+        };
+        match conn.request_connection_subrate(&stack, &subrate_params).await {
+            Ok(_) => info!("[Peripheral] Connection subrate change request sent, waiting for confirmation..."),
+            Err(e) => error!("[Peripheral] Connection subrate change request failed: {:?}", e),
+        }
+        match conn.next().await {
+            ConnectionEvent::ConnectionSubrateChanged {
+                subrate_factor,
+                peripheral_latency,
+                continuation_number,
+                supervision_timeout,
+            } => {
+                info!(
+                    "[Peripheral] Subrate changed: factor={}, latency={}, cont={}, timeout={:?}",
+                    subrate_factor, peripheral_latency, continuation_number, supervision_timeout
+                );
+            }
+            other => warn!("[Peripheral] Expected ConnectionSubrateChanged, got {:?}", other),
+        }
+
         loop {
             Timer::after(Duration::from_secs(60)).await;
         }
