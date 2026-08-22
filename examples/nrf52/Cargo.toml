@@ -14,7 +14,7 @@ embassy-sync = { version = "0.8", features = ["defmt"] }
 futures = { version = "0.3", default-features = false, features = ["async-await"]}
 nrf-sdc = { version = "0.4", default-features = false, features = ["defmt", "peripheral"] }
 nrf-mpsl = { version = "0.3", default-features = false, features = ["defmt", "critical-section-impl"] }
-bt-hci = { version = "0.10", default-features = false, features = ["defmt"] }
+bt-hci = {git = "https://github.com/tompre/bt-hci", rev = "ef3a3ee36221a1e669f5e301e49b4a08213f22bc", default-features = false, features = ["defmt"] }
 trouble-host = { path = "../../host", default-features = false, features = ["derive", "gatt", "peripheral", "default-packet-pool"] }
 trouble-example-apps = { version = "0.1.0", path = "../apps", default-features = false, features = ["defmt"] }
 
@@ -30,6 +30,8 @@ static_cell = "2"
 debug = 2
 
 [patch.crates-io]
+bt-hci = { git = "https://github.com/tompre/bt-hci", rev = "ef3a3ee36221a1e669f5e301e49b4a08213f22bc" }
+bt-hci-transport = { git = "https://github.com/tompre/bt-hci", rev = "ef3a3ee36221a1e669f5e301e49b4a08213f22bc" }
 #embassy-executor = {path = "../../../embassy/embassy-executor"}
 #embassy-time-queue-utils = {path = "../../../embassy/embassy-time-queue-utils"}
 #embassy-sync = {path = "../../../embassy/embassy-sync"}
@@ -90,6 +92,14 @@ nrf52840 = [
 security = [
     "trouble-example-apps/security",
 ]
+subrating = [
+    "trouble-example-apps/subrating",
+    "trouble-host/subrating",
+]
+shorter-connection-intervals = [
+    "trouble-example-apps/shorter-connection-intervals",
+    "trouble-host/shorter-connection-intervals",
+]
 
 [[bin]]
 name = "ble_advertise_multiple"
@@ -138,3 +148,11 @@ required-features = ["security", "nrf52840", "central"]
 [[bin]]
 name = "ble_bas_peripheral_bonding"
 required-features = ["security", "nrf52840"]
+
+[[bin]]
+name = "ble_subrate_central"
+required-features = ["subrating", "shorter-connection-intervals"]
+
+[[bin]]
+name = "ble_subrate_peripheral"
+required-features = ["subrating", "shorter-connection-intervals"]

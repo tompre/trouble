@@ -108,8 +108,7 @@ dependencies = [
 [[package]]
 name = "bt-hci"
 version = "0.10.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f63b3d6f0ef006d9b87a075705d6c142b03681ad34090659647f0e227c1c667f"
+source = "git+https://github.com/tompre/bt-hci?rev=ef3a3ee36221a1e669f5e301e49b4a08213f22bc#ef3a3ee36221a1e669f5e301e49b4a08213f22bc"
 dependencies = [
  "bt-hci-transport",
  "btuuid",
@@ -125,8 +124,7 @@ dependencies = [
 [[package]]
 name = "bt-hci-transport"
 version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ffb9819c69cf88877f5eebc8c5ade0ab50f2bf9475bbb3eb714d66c55b0cb64"
+source = "git+https://github.com/tompre/bt-hci?rev=ef3a3ee36221a1e669f5e301e49b4a08213f22bc#ef3a3ee36221a1e669f5e301e49b4a08213f22bc"
 dependencies = [
  "defmt 1.1.1",
  "embedded-io 0.7.1",

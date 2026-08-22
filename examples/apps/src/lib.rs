@@ -40,6 +40,10 @@ pub mod ble_scanner;
 #[cfg(feature = "central")]
 pub mod high_throughput_ble_l2cap_central;
 pub mod high_throughput_ble_l2cap_peripheral;
+#[cfg(feature = "subrating")]
+pub mod ble_subrate_central;
+#[cfg(feature = "subrating")]
+pub mod ble_subrate_peripheral;
 
 #[cfg(feature = "std")]
 mod alloc;
