@@ -69,8 +69,8 @@ impl syn::parse::Parse for ServiceArgs {
 pub(crate) struct ServiceBuilder {
     properties: syn::ItemStruct,
     args: ServiceArgs,
-    attribute_count: usize,
-    cccd_count: usize,
+    /// Statements adding to `attributes` and `cccds`, each under its characteristic's `cfg`.
+    code_count: TokenStream2,
     code_impl: TokenStream2,
     code_build_chars: TokenStream2,
     code_struct_init: TokenStream2,
@@ -82,8 +82,7 @@ impl ServiceBuilder {
         Self {
             properties,
             args,
-            attribute_count: 1, // Service counts as an attribute
-            cccd_count: 0,
+            code_count: TokenStream2::new(),
             code_struct_init: TokenStream2::new(),
             code_impl: TokenStream2::new(),
             code_fields: TokenStream2::new(),
@@ -98,14 +97,13 @@ impl ServiceBuilder {
     ///
     /// If the characteristic has either the notify or indicate property,
     /// a Client Characteristic Configuration Descriptor (CCCD) declaration will also be added.
-    fn increment_attributes(&mut self, properties: &PropertiesArgs) -> usize {
-        if properties.notify || properties.indicate {
-            self.cccd_count += 1;
-            self.attribute_count += 3;
+    fn increment_attributes(&mut self, properties: &PropertiesArgs, cfg: Option<&syn::Attribute>) {
+        let cfg = cfg.into_iter();
+        self.code_count.extend(if properties.notify || properties.indicate {
+            quote!(#(#cfg)* { attributes += 3; cccds += 1; })
         } else {
-            self.attribute_count += 2;
-        }
-        self.attribute_count
+            quote!(#(#cfg)* { attributes += 2; })
+        });
     }
     /// Construct the macro blueprint for the service struct.
     pub fn build(self) -> TokenStream2 {
@@ -117,8 +115,7 @@ impl ServiceBuilder {
         let fields = self.code_fields;
         let code_build_chars = self.code_build_chars;
         let uuid = self.args.uuid;
-        let attribute_count = self.attribute_count;
-        let cccd_count = self.cccd_count;
+        let code_count = self.code_count;
         quote! {
             #visibility struct #struct_name {
                 #fields
@@ -127,8 +124,16 @@ impl ServiceBuilder {
 
             #[allow(unused)]
             impl #struct_name {
-                #visibility const ATTRIBUTE_COUNT: usize = #attribute_count;
-                #visibility const CCCD_COUNT: usize = #cccd_count;
+                /// Attributes and CCCDs of the characteristics that `cfg` keeps.
+                const COUNTS: (usize, usize) = {
+                    // Service counts as an attribute
+                    let mut attributes: usize = 1;
+                    let mut cccds: usize = 0;
+                    #code_count
+                    (attributes, cccds)
+                };
+                #visibility const ATTRIBUTE_COUNT: usize = Self::COUNTS.0;
+                #visibility const CCCD_COUNT: usize = Self::COUNTS.1;
 
                 #visibility fn new<M, const MAX_ATTRIBUTES: usize>(table: &mut trouble_host::attribute::AttributeTable<'_, M, MAX_ATTRIBUTES>) -> Self
                 where
@@ -272,7 +277,7 @@ impl ServiceBuilder {
             }
             attrs.push(ch_attrs);
 
-            self.increment_attributes(&ch.args.properties);
+            self.increment_attributes(&ch.args.properties, ch.args.cfg.as_ref());
 
             if ro {
                 self.construct_characteristic_ro(ch);
@@ -342,7 +347,9 @@ impl ServiceBuilder {
                         identifier_assignment = Some(quote! { let #name = });
                     };
 
-                    self.attribute_count += 1; // descriptors should always only be one attribute.
+                    // descriptors should always only be one attribute.
+                    let cfg_attr = characteristic.args.cfg.as_ref().into_iter();
+                    self.code_count.extend(quote!(#(#cfg_attr)* { attributes += 1; }));
 
                     if ro {
                         let read = args.permissions.read;
