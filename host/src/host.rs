@@ -1604,6 +1604,10 @@ impl<'d, C: Controller, P: PacketPool> RxRunner<'d, C, P> {
                                     let event = unwrap!(LeSubrateChange::from_hci_bytes_complete(event.data));
                                     if let Err(e) = event.status.to_result() {
                                         warn!("[host] error in subrate change for {:?}: {:?}", event.handle, e);
+                                        let _ = host.state.connections.post_handle_event(
+                                            event.handle,
+                                            ConnectionEvent::SubratingUpdateFailed { status: event.status },
+                                        );
                                     } else {
                                         let _ = host.state.connections.post_handle_event(
                                             event.handle,
@@ -1622,6 +1626,10 @@ impl<'d, C: Controller, P: PacketPool> RxRunner<'d, C, P> {
                                     let event = unwrap!(LeConnectionRateChange::from_hci_bytes_complete(event.data));
                                     if let Err(e) = event.status.to_result() {
                                         warn!("[host] error in connection rate change for {:?}: {:?}", event.handle, e);
+                                        let _ = host.state.connections.post_handle_event(
+                                            event.handle,
+                                            ConnectionEvent::ConnectionRateChangeFailed { status: event.status },
+                                        );
                                     } else {
                                         let _ = host.state.connections.post_handle_event(
                                             event.handle,
